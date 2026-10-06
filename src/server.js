@@ -22,6 +22,15 @@ app.use(cors());
 app.use(bodyParser.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
+// Health Check
+app.get('/api/health', (req, res) => {
+    res.json({
+        status: 'healthy',
+        service: 'bounty-capture-pipeline',
+        timestamp: new Date().toISOString()
+    });
+});
+
 // Browser Control
 app.post('/api/launch', async (req, res) => {
     try {
@@ -102,23 +111,26 @@ app.get('/api/summary', (req, res) => {
 
 // AI Analysis
 app.post('/api/analyze', async (req, res) => {
-    const { prompt, files } = req.body;
+    const { prompt, files, apiKey, apiBase, model } = req.body;
     
     // Set headers for streaming
     res.setHeader('Content-Type', 'text/plain');
     res.setHeader('Transfer-Encoding', 'chunked');
 
     try {
-        const stream = await ai.analyzeTraffic(prompt, files);
+        const stream = await ai.analyzeTraffic(prompt, files, { apiKey, apiBase, model });
         
         for await (const chunk of stream) {
-            if (chunk.data.choices[0].delta.content) {
-                res.write(chunk.data.choices[0].delta.content);
+            const content = chunk?.data?.choices?.[0]?.delta?.content 
+                || chunk?.choices?.[0]?.delta?.content 
+                || (typeof chunk === 'string' ? chunk : null);
+            if (content) {
+                res.write(content);
             }
         }
         res.end();
     } catch (e) {
-        console.error(e);
+        console.error('Analysis streaming error:', e);
         res.write(`\nError: ${e.message}`);
         res.end();
     }
@@ -134,16 +146,28 @@ function startChrome() {
         try { chromeProcess.kill(); } catch (e) { /* ignore */ }
     }
 
-    chromeProcess = spawn('google-chrome', [
-        '--remote-debugging-port=9222',
-        '--user-data-dir=/tmp/chrome-debug'
-    ], {
+    const isHeadless = process.env.HEADLESS === 'true' || process.env.HEADLESS === '1' || process.env.HEADLESS === 'new';
+    const chromeArgs = [
+        `--remote-debugging-port=${process.env.CHROME_DEBUG_PORT || 9222}`,
+        '--user-data-dir=/tmp/chrome-debug',
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-first-run'
+    ];
+
+    if (isHeadless) {
+        chromeArgs.push('--headless=new');
+    }
+
+    chromeProcess = spawn('google-chrome', chromeArgs, {
         stdio: 'ignore',
         detached: true
     });
     
     chromeProcess.unref();
-    console.log('Chrome process started.');
+    console.log(`Chrome process started (${isHeadless ? 'headless' : 'headful'}).`);
 }
 
 // Start server

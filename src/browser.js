@@ -112,16 +112,30 @@ async function setupPageListeners(targetPage) {
 async function launchBrowser() {
     if (browser) return;
 
+    const isHeadless = process.env.HEADLESS === 'true' || process.env.HEADLESS === '1' || process.env.HEADLESS === 'new';
+    const launchArgs = [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-first-run',
+        '--no-zygote'
+    ];
+
+    if (!isHeadless) {
+        launchArgs.push('--start-maximized');
+    }
+
     browser = await puppeteer.launch({
-        headless: false,
-        defaultViewport: null,
-        args: ['--start-maximized', '--no-sandbox', '--disable-setuid-sandbox'],
+        headless: isHeadless ? 'new' : false,
+        defaultViewport: isHeadless ? { width: 1920, height: 1080 } : null,
+        args: launchArgs,
         userDataDir: path.join(__dirname, '../user_data')
     });
 
     page = await browser.newPage();
     await setupPageListeners(page);
-    console.log('Browser launched and capturing traffic...');
+    console.log(`Browser launched (${isHeadless ? 'headless' : 'headful'}) and capturing traffic...`);
 }
 
 async function connectToBrowser(port = 9222) {

@@ -4,7 +4,22 @@ const path = require('path');
 const contextManager = require('./context');
 require('dotenv').config();
 
-const client = new Mistral({apiKey: process.env.MISTRAL_API_KEY});
+// Default configuration (backward compatible with original defaults)
+const DEFAULT_API_KEY = process.env.LLM_API_KEY || process.env.MISTRAL_API_KEY || '';
+const DEFAULT_API_BASE = process.env.LLM_API_BASE || process.env.MISTRAL_API_BASE || 'https://api.mistral.ai/v1';
+const DEFAULT_MODEL = process.env.LLM_MODEL || process.env.MISTRAL_MODEL || 'mistral-large-latest';
+
+// Default Mistral client instance
+let defaultClient = null;
+function getDefaultClient() {
+    if (!defaultClient) {
+        defaultClient = new Mistral({
+            apiKey: DEFAULT_API_KEY,
+            ...(DEFAULT_API_BASE && DEFAULT_API_BASE !== 'https://api.mistral.ai/v1' ? { serverURL: DEFAULT_API_BASE } : {})
+        });
+    }
+    return defaultClient;
+}
 
 // Security-focused system prompt
 const SYSTEM_PROMPT = `You are an elite Bug Bounty Hunter with deep expertise in web application security.
@@ -72,9 +87,74 @@ You can navigate the browser by outputting: [[NAVIGATE: https://example.com]]
 Use this to gather more traffic for analysis when needed.`;
 
 /**
+ * Custom streaming fallback for any OpenAI-compatible API base
+ */
+async function* streamOpenAiCompatible(apiBase, apiKey, model, messages) {
+    const normalizedBase = apiBase.replace(/\/+$/, '');
+    const endpoint = normalizedBase.endsWith('/chat/completions')
+        ? normalizedBase
+        : `${normalizedBase}/chat/completions`;
+
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {})
+        },
+        body: JSON.stringify({
+            model,
+            messages,
+            temperature: 0.3,
+            max_tokens: 4000,
+            stream: true
+        })
+    });
+
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Custom LLM API error (${response.status}): ${errorText}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed === 'data: [DONE]') continue;
+            if (trimmed.startsWith('data: ')) {
+                try {
+                    const parsed = JSON.parse(trimmed.slice(6));
+                    const text = parsed.choices?.[0]?.delta?.content;
+                    if (text) {
+                        yield { data: { choices: [{ delta: { content: text } }] } };
+                    }
+                } catch {
+                    // Skip malformed SSE chunks
+                }
+            }
+        }
+    }
+}
+
+/**
  * Analyze traffic with intelligent context management
+ * Supports custom API base, custom API key, and custom model with original defaults as fallback
  */
 async function analyzeTraffic(userPrompt, selectedFiles = [], options = {}) {
+    // Resolve credentials and endpoints: Options > Environment > Defaults
+    const activeApiKey = options.apiKey || process.env.LLM_API_KEY || process.env.MISTRAL_API_KEY || '';
+    const activeApiBase = (options.apiBase || process.env.LLM_API_BASE || process.env.MISTRAL_API_BASE || '').trim();
+    const activeModel = options.model || process.env.LLM_MODEL || process.env.MISTRAL_MODEL || DEFAULT_MODEL;
+
     // Build intelligent context
     const { context, summary, tokenEstimate } = contextManager.buildContext(
         userPrompt, 
@@ -99,20 +179,46 @@ ${userPrompt}
 ## Captured Traffic
 ${context}`;
 
+    const messages = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: userMessage }
+    ];
+
     try {
+        // If a custom API base is set and it is not official Mistral, use universal streaming adapter
+        if (activeApiBase && !activeApiBase.includes('mistral.ai')) {
+            return streamOpenAiCompatible(activeApiBase, activeApiKey, activeModel, messages);
+        }
+
+        // Otherwise use the official Mistral SDK client
+        let client;
+        if (options.apiKey || (activeApiBase && activeApiBase !== DEFAULT_API_BASE)) {
+            client = new Mistral({
+                apiKey: activeApiKey,
+                ...(activeApiBase ? { serverURL: activeApiBase } : {})
+            });
+        } else {
+            client = getDefaultClient();
+        }
+
         const chatStream = await client.chat.stream({
-            model: 'mistral-large-latest',
-            messages: [
-                { role: 'system', content: SYSTEM_PROMPT },
-                { role: 'user', content: userMessage }
-            ],
-            temperature: 0.3, // Lower temperature for more focused analysis
+            model: activeModel,
+            messages,
+            temperature: 0.3,
             maxTokens: 4000
         });
 
         return chatStream;
     } catch (error) {
-        console.error('Mistral API Error:', error);
+        // Fallback: If Mistral client fails on a custom endpoint, try standard fetch streaming
+        if (activeApiBase) {
+            try {
+                return streamOpenAiCompatible(activeApiBase, activeApiKey, activeModel, messages);
+            } catch (fallbackError) {
+                console.error('LLM API Error (custom endpoint fallback):', fallbackError);
+            }
+        }
+        console.error('LLM API Error:', error);
         throw error;
     }
 }
@@ -144,5 +250,7 @@ async function getTrafficInsights() {
 
 module.exports = {
     analyzeTraffic,
-    getTrafficInsights
+    getTrafficInsights,
+    DEFAULT_API_BASE,
+    DEFAULT_MODEL
 };

@@ -1,63 +1,24 @@
-# Bug Bounty with AI 
+# Bug Bounty with AI
 
-A tool that combines a  Chromium browser (Puppeteer) with an AI brain (Mistral) to assist in bug bounty hunting.
+A tool that combines a Chromium browser (Puppeteer) with an AI brain (Mistral) to assist in bug bounty hunting.
 
 ![](public/home.png)
 ![](public/web.png)
 
-## Features
+## Overview
 
-- **Real Browser**: Uses Puppeteer to browse and capture traffic.
-- **Traffic Capture**: Intercepts and saves API calls to JSON files in `captured/`.
-- **Filtering**: Automatically ignores static assets (images, CSS, JS) and trackers.
-- **AI Analysis**: Uses Mistral AI to analyze captured traffic and suggest vulnerabilities.
-- **Context Optimization**: Truncates large responses to save AI context window.
-- **GUI**: Simple web interface to control the browser and chat with the AI.
+A security platform engineered to intercept HTTP/API traffic during bug bounty reconnaissance, filter out noise, and allow researchers to click any captured request in a side panel to chat directly with an LLM without manual copy-pasting.
 
-## Setup
+## Technology Stack
 
-1.  clone & Install dependencies:
-    ```bash
-    git clone https://github.com/localhost969/bounty.git
-    cd bounty
-    npm install
-    ```
+Next.js · TypeScript · Node.js · Express · Puppeteer · Mistral API
 
-2.  Configure environment variables:
-    - Add your Mistral API Key to `.env`:
-      ```
-      MISTRAL_API_KEY=your_key_here
-      ```
+## System Architecture
 
-3.  Run the server:
-    ```bash
-    npm start
-    ```
+![System Architecture](public/architecture.svg)
 
-4.  Open your browser and go to `http://localhost:3000`.
+1. Traffic Capture: Headless Chromium driven by Puppeteer intercepts HTTP and API traffic.
+2. Noise Filter: Strips static assets and tracker noise, masks sensitive auth headers, and truncates large payloads before saving structured JSON.
+3. Side Panel Inspector: Next.js and TypeScript interface allows clicking any request to inspect details and assemble prompt context with zero copy-pasting.
+4. LLM Analysis: Assembled context is sent to the LLM (Mistral or custom API base) to detect vulnerabilities and generate reproducible cURL PoCs.
 
-## Usage
-
-1.  **Launch Browser**: Click "Launch Browser" in the GUI. A Chromium window will open.
-2.  **Navigate**: Enter a URL and click "Navigate" or use the browser window directly.
-3.  **Capture**: Traffic is automatically captured and saved to the `captured/` folder.
-4.  **Analyze**: Select interesting files in the GUI list and ask the AI to analyze them (e.g., "Check for IDOR in these requests").
-5.  **Execute**: If the AI suggests a curl command, you can run it in your terminal.
-
-## Structure
-
-```
-/bounty
-├── captured
-├── nodemon.json
-├── package.json
-├── public
-├── README.md
-├── src
-└── user_data
-```
-
-- `src/`: Source code (server, browser, AI, utils).
-- `public/`: Frontend assets.
-- `captured/`: Storage for captured traffic.
-- `user_data/`: User-specific data (cookies and other data).
