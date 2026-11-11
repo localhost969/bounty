@@ -3,7 +3,7 @@
 A tool that combines a Chromium browser (Puppeteer) with an AI brain (Mistral) to assist in bug bounty hunting.
 
 ![](public/home.png)
-![](public/web.png)
+![](public/output.png)
 
 ## Overview
 
@@ -22,3 +22,18 @@ Next.js · TypeScript · Node.js · Express · Puppeteer · Mistral API
 3. Side Panel Inspector: Next.js and TypeScript interface allows clicking any request to inspect details and assemble prompt context with zero copy-pasting.
 4. LLM Analysis: Assembled context is sent to the LLM (Mistral or custom API base) to detect vulnerabilities and generate reproducible cURL PoCs.
 
+
+
+## Disclaimer
+
+This tool is intended for **educational purposes and authorized security testing only**. Unauthorized hacking is illegal and unethical.
+
+- Only test targets you own or have explicit, written permission to test (e.g., in-scope assets of an official bug bounty program).
+- Always follow the program's scope, rules of engagement, and applicable laws (such as the CFAA, the Computer Misuse Act, and local equivalents).
+- Captured traffic may contain sensitive data. Handle it responsibly, and note that request content is sent to a third-party LLM API.
+- LLM output may be inaccurate. Manually verify all findings before reporting.
+- The authors and contributors accept no liability for misuse of this tool or for any damage, legal consequences, or loss resulting from its use. You are solely responsible for your actions.
+
+## License
+
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
