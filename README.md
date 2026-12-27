@@ -1,5 +1,8 @@
 # Bug Bounty with AI
 
+
+<!-- This is the old codebase; screenshots reflect current main. Full repo is private to stop folks from cloning and claiming credit :)) -->
+
 A tool that combines a Chromium browser (Puppeteer) with an AI brain (Mistral) to assist in bug bounty hunting.
 
 ![](public/home.png)
